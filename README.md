@@ -3,10 +3,11 @@
 
 Practice project. All money, recharges and bookings are simulated.
 
-## Run (needs Docker, Python 3.10+, Node 18+)
-    docker compose up -d
-    cd backend && python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-    pip install -r requirements.txt && uvicorn main:app --reload
+## Run (needs MongoDB, Python 3.10+, Node 18+)
+Install MongoDB Community Server (run as a service), or put an Atlas URL in backend/.env.
+
+    cd backend && python -m venv .venv && .venv\Scripts\activate   # Mac/Linux: source .venv/bin/activate
+    pip install -r requirements.txt && python -m uvicorn main:app --reload --port 8000
     cd frontend && npm install && npm run dev        # new terminal, open http://localhost:5173
 
 ## Use payments in another project (call from that project's server, never its browser)

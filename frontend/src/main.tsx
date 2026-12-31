@@ -19,6 +19,7 @@ async function api(path: string, body?: object) {
     body: body && JSON.stringify(body),
   })
   const data = await res.json().catch(() => ({}))
+  if (!res.ok && res.status >= 500) throw new Error('Server is not reachable. Check the backend terminal.')
   if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Check the details and try again')
   return data
 }
@@ -50,7 +51,7 @@ function Auth({ done }: { done: () => void }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     try { const r = await api(signup ? '/api/register' : '/api/login', v); sessionStorage.setItem('token', r.token); done() }
-    catch (x: any) { setError(x.message) }
+    catch (x: any) { setError(x.message); if (x.message === 'Phone already registered') { setSignup(false); setError('This number already has an account. Log in below.') } }
   }
   const fields = signup ? ['name:Your name', 'phone:Mobile number', 'password:Password (8+ characters)', 'pin:4-digit UPI PIN']
     : ['phone:Mobile number', 'password:Password']
