@@ -1,4 +1,4 @@
-import os, hashlib, hmac, secrets
+import os, hashlib, hmac, secrets, time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -81,8 +81,8 @@ def login(d: Login):
 
 @app.get("/api/me")
 def profile(u=Depends(me)):
-    rows = db.txns.find({"user": u["_id"]}).sort("_id", -1).limit(30)
-    return {"name": u["name"], "phone": u["phone"], "balance": u["balance"] / 100, "early": u["early"],
+    rows = db.txns.find({"user": u["_id"]}).sort("_id", -1).limit(200)
+    return {"name": u["name"], "phone": u["phone"], "upi": u["phone"] + "@sabpay", "balance": u["balance"] / 100, "early": u["early"],
             "api_key": u["api_key"], "catalog": CATALOG,
             "txns": [{"id": str(t["_id"]), "amount": t["amount"] / 100, "title": t["title"]} for t in rows]}
 
@@ -93,7 +93,12 @@ def add_money(d: Amount, u=Depends(me)):
     log(u["_id"], paise, "Added test money"); return {"ok": True}
 
 def move(u, pin, paise, title, payee=None):
-    if not check(pin, u["pin"]): fail(403, "Wrong UPI PIN")
+    if u.get("locked_until", 0) > time.time(): fail(429, "Too many wrong PINs. Try again in 5 minutes.")
+    if not check(pin, u["pin"]):
+        n = db.users.find_one_and_update({"_id": u["_id"]}, {"$inc": {"pin_fails": 1}}, return_document=ReturnDocument.AFTER)["pin_fails"]
+        if n >= 3: db.users.update_one({"_id": u["_id"]}, {"$set": {"locked_until": time.time() + 300, "pin_fails": 0}})
+        fail(403, "Wrong UPI PIN")
+    db.users.update_one({"_id": u["_id"]}, {"$set": {"pin_fails": 0}})
     # one atomic update: the balance can never go below zero
     r = db.users.update_one({"_id": u["_id"], "balance": {"$gte": paise}}, {"$inc": {"balance": -paise}})
     if not r.modified_count: fail(400, "Not enough balance. Add money first.")
@@ -114,7 +119,7 @@ def pay(d: Pay, u=Depends(me)):
         item = CATALOG[d.kind].get(d.item) or fail(404, "Choose a trip")
         amount, title = Decimal(item[1]), f"{d.kind.title()}: {item[0]}"
     elif d.kind == "phone":
-        other = db.users.find_one({"phone": d.target}) or fail(404, "No SabPay user with this number")
+        other = db.users.find_one({"phone": d.target.strip().lower().removesuffix("@sabpay")}) or fail(404, "No SabPay user with this number or UPI ID")
         if other["_id"] == u["_id"]: fail(400, "You cannot pay yourself")
         payee, title = other["_id"], f"Paid {other['name']}"
     elif d.kind in ("recharge", "bank", "electricity", "credit-card"):
@@ -124,13 +129,35 @@ def pay(d: Pay, u=Depends(me)):
     if not amount: fail(400, "Enter an amount")
     return {"cashback": move(u, d.pin, int(amount * 100), title, payee)}
 
+class Split(Amount):
+    people: str = Field(max_length=300)  # numbers or UPI IDs, comma separated
+    note: str = Field(min_length=1, max_length=60)
+
+# Split a bill: each person gets a payment request (an order you are the merchant of)
+@app.post("/api/split")
+def split(d: Split, u=Depends(me)):
+    phones = {p.strip().lower().removesuffix("@sabpay") for p in d.people.split(",") if p.strip()} - {u["phone"]}
+    friends = list(db.users.find({"phone": {"$in": list(phones)}}))
+    if not friends or len(friends) != len(phones): fail(404, "Every person must be a SabPay user")
+    share = int(d.amount * 100) // (len(friends) + 1)  # your own share is included
+    if not share: fail(400, "Amount is too small to split")
+    db.orders.insert_many([{"_id": secrets.token_hex(16), "merchant": u["_id"], "payer": f["_id"],
+        "amount": share, "note": d.note, "status": "PENDING"} for f in friends])
+    return {"share": share / 100}
+
+@app.get("/api/requests")
+def requests_for_me(u=Depends(me)):
+    return [{"id": o["_id"], "amount": o["amount"] / 100, "note": o["note"],
+             "from": db.users.find_one({"_id": o["merchant"]})["name"]}
+            for o in db.orders.find({"payer": u["_id"], "status": "PENDING"})]
+
 # Payment gateway for your other projects
 @app.post("/api/merchant/orders")
 def create_order(d: OrderIn, x_api_key: str = Header()):
     m = db.users.find_one({"api_key": x_api_key}) or fail(401, "Bad API key")
     oid = secrets.token_hex(16)
     db.orders.insert_one({"_id": oid, "merchant": m["_id"], "amount": int(d.amount * 100), "note": d.note, "status": "PENDING"})
-    return {"order_id": oid, "pay_url": f"{ORIGIN}/?order={oid}"}
+    return {"order_id": oid, "pay_url": f"{ORIGIN}/order/{oid}"}
 
 @app.get("/api/orders/{oid}")
 def order(oid: str):
@@ -141,6 +168,7 @@ def order(oid: str):
 @app.post("/api/orders/{oid}/pay")
 def pay_order(oid: str, d: Pin, u=Depends(me)):
     o = db.orders.find_one({"_id": oid}) or fail(404, "Order not found")
+    if o.get("payer", u["_id"]) != u["_id"]: fail(403, "This request is for someone else")
     if o["merchant"] == u["_id"]: fail(400, "You cannot pay your own order")
     if not db.orders.update_one({"_id": oid, "status": "PENDING"}, {"$set": {"status": "PAID"}}).modified_count:
         fail(409, "Order already paid")

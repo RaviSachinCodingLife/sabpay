@@ -10,6 +10,9 @@ Install MongoDB Community Server (run as a service), or put an Atlas URL in back
     pip install -r requirements.txt && python -m uvicorn main:app --reload --port 8000
     cd frontend && npm install && npm run dev        # new terminal, open http://localhost:5173
 
+## Features
+UPI ID, phone and QR payments, bill splitting with money requests, spending insights, searchable history with CSV export, UPI PIN lock after 3 wrong tries, early member cashback, and a payment API for other projects.
+
 ## Use payments in another project (call from that project's server, never its browser)
     curl -X POST http://localhost:8000/api/merchant/orders -H "X-API-Key: YOUR_KEY" \
       -H "Content-Type: application/json" -d '{"amount": 250, "note": "Course fee"}'
