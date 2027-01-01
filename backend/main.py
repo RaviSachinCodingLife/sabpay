@@ -24,7 +24,7 @@ print(f"Connected to MongoDB database: {db.name}, users: {db.users.count_documen
 db.users.create_index("phone", unique=True)
 db.users.create_index("api_key", unique=True)
 
-app = FastAPI(title="SabPay API")
+app = FastAPI(title="PaySaathi API")
 app.add_middleware(CORSMiddleware, allow_origins=[ORIGIN], allow_methods=["*"], allow_headers=["*"])
 
 def fail(code, msg): raise HTTPException(code, msg)
@@ -43,6 +43,7 @@ PHONE = r"^[6-9]\d{9}$"
 class Signup(BaseModel):
     name: str = Field(min_length=2, max_length=60); phone: str = Field(pattern=PHONE)
     password: str = Field(min_length=8); pin: str = Field(pattern=r"^\d{4}$")
+    ref: str = Field("", max_length=12)
 class Login(BaseModel): phone: str; password: str
 class Amount(BaseModel): amount: Decimal = Field(gt=0, le=100000, decimal_places=2)
 class Pay(BaseModel):
@@ -50,27 +51,34 @@ class Pay(BaseModel):
     amount: Decimal | None = Field(None, gt=0, le=100000, decimal_places=2)
     target: str = Field("", max_length=40)
     item: str = ""
+    date: str = Field("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
 class OrderIn(Amount): note: str = Field(max_length=100)
 class Pin(BaseModel): pin: str
 
 # Demo catalogue. Prices stay on the server so the browser cannot change them.
 CATALOG = {
-  "flight": {"f1": ("Pune to Delhi", 4899), "f2": ("Mumbai to Goa", 2799)},
-  "train": {"t1": ("Pune to Mumbai, AC chair", 560), "t2": ("Delhi to Jaipur, 3AC", 745)},
-  "bus": {"b1": ("Pune to Nashik", 450), "b2": ("Bengaluru to Mysuru", 320)},
+  "flight": {"f1": ("Pune to Delhi", 4899), "f2": ("Mumbai to Goa", 2799), "f3": ("Delhi to Mumbai", 5199)},
+  "train": {"t1": ("Pune to Mumbai, AC chair", 560), "t2": ("Delhi to Jaipur, 3AC", 745), "t3": ("Mumbai to Pune, Chair car", 540)},
+  "bus": {"b1": ("Pune to Nashik", 450), "b2": ("Bengaluru to Mysuru", 320), "b3": ("Nashik to Pune", 450)},
 }
 
 @app.post("/api/register")
 def register(d: Signup):
     if db.users.find_one({"phone": d.phone}): fail(409, "Phone already registered")
+    friend = db.users.find_one({"ref": d.ref.strip().upper()}) if d.ref.strip() else None
+    if d.ref.strip() and not friend: fail(404, "Invalid referral code")
     seq = db.counters.find_one_and_update({"_id": "users"}, {"$inc": {"n": 1}}, upsert=True,
                                           return_document=ReturnDocument.AFTER)["n"]
     try:
         db.users.insert_one({"_id": seq, "name": d.name, "phone": d.phone, "password": hashed(d.password),
-            "pin": hashed(d.pin), "balance": 0, "early": seq <= EARLY_LIMIT, "api_key": secrets.token_hex(24)})
+            "pin": hashed(d.pin), "balance": 0, "early": seq <= EARLY_LIMIT, "api_key": secrets.token_hex(24),
+            "ref": "PS" + secrets.token_hex(3).upper()})
     except DuplicateKeyError as e:
         print("Duplicate key on sign-up:", e.details)
         fail(409, "Phone already registered" if "phone" in str(e.details) else "Sign-up clashed with old data. Please try again.")
+    if friend:  # Rs 50 test money for both people
+        for uid in (seq, friend["_id"]):
+            db.users.update_one({"_id": uid}, {"$inc": {"balance": 50_00}}); log(uid, 50_00, "Referral bonus")
     return token(seq)
 
 @app.post("/api/login")
@@ -81,9 +89,12 @@ def login(d: Login):
 
 @app.get("/api/me")
 def profile(u=Depends(me)):
+    if "ref" not in u:  # accounts created before referrals
+        u["ref"] = "PS" + secrets.token_hex(3).upper()
+        db.users.update_one({"_id": u["_id"]}, {"$set": {"ref": u["ref"]}})
     rows = db.txns.find({"user": u["_id"]}).sort("_id", -1).limit(200)
-    return {"name": u["name"], "phone": u["phone"], "upi": u["phone"] + "@sabpay", "balance": u["balance"] / 100, "early": u["early"],
-            "api_key": u["api_key"], "catalog": CATALOG,
+    return {"name": u["name"], "phone": u["phone"], "upi": u["phone"] + "@paysaathi", "balance": u["balance"] / 100, "early": u["early"],
+            "api_key": u["api_key"], "ref": u["ref"], "catalog": CATALOG,
             "txns": [{"id": str(t["_id"]), "amount": t["amount"] / 100, "title": t["title"]} for t in rows]}
 
 @app.post("/api/add-money")
@@ -117,12 +128,12 @@ def pay(d: Pay, u=Depends(me)):
     payee, amount = None, d.amount
     if d.kind in CATALOG:
         item = CATALOG[d.kind].get(d.item) or fail(404, "Choose a trip")
-        amount, title = Decimal(item[1]), f"{d.kind.title()}: {item[0]}"
+        amount, title = Decimal(item[1]), f"{d.kind.title()}: {item[0]} {d.date}".strip()
     elif d.kind == "phone":
-        other = db.users.find_one({"phone": d.target.strip().lower().removesuffix("@sabpay")}) or fail(404, "No SabPay user with this number or UPI ID")
+        other = db.users.find_one({"phone": d.target.strip().lower().removesuffix("@paysaathi")}) or fail(404, "No PaySaathi user with this number or UPI ID")
         if other["_id"] == u["_id"]: fail(400, "You cannot pay yourself")
         payee, title = other["_id"], f"Paid {other['name']}"
-    elif d.kind in ("recharge", "bank", "electricity", "credit-card"):
+    elif d.kind in ("recharge", "bank", "electricity", "credit-card", "dth", "fastag", "broadband", "insurance", "loan"):
         if not d.target: fail(400, "Enter the number or account")
         title = f"{d.kind.title()} to {d.target}"
     else: fail(400, "Unknown payment type")
@@ -136,9 +147,9 @@ class Split(Amount):
 # Split a bill: each person gets a payment request (an order you are the merchant of)
 @app.post("/api/split")
 def split(d: Split, u=Depends(me)):
-    phones = {p.strip().lower().removesuffix("@sabpay") for p in d.people.split(",") if p.strip()} - {u["phone"]}
+    phones = {p.strip().lower().removesuffix("@paysaathi") for p in d.people.split(",") if p.strip()} - {u["phone"]}
     friends = list(db.users.find({"phone": {"$in": list(phones)}}))
-    if not friends or len(friends) != len(phones): fail(404, "Every person must be a SabPay user")
+    if not friends or len(friends) != len(phones): fail(404, "Every person must be a PaySaathi user")
     share = int(d.amount * 100) // (len(friends) + 1)  # your own share is included
     if not share: fail(400, "Amount is too small to split")
     db.orders.insert_many([{"_id": secrets.token_hex(16), "merchant": u["_id"], "payer": f["_id"],

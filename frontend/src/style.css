@@ -21,3 +21,17 @@ pre { background: #2e1065; color: #fff; padding: 16px; border-radius: 14px; over
 @media (max-width: 640px) { nav { position: fixed; bottom: 0; left: 0; right: 0; justify-content: space-around; background: #fff; padding: 10px 4px; box-shadow: 0 -1px 8px #4c1d9522 } nav a { padding: 8px 6px; font-size: .72rem } .logo small { display: none } }
 @media (prefers-reduced-motion: reduce) { .wallet { transform: none !important } .tile { transition: none } }
 .bar { height: 12px; border-radius: 9px; background: linear-gradient(90deg, #6d28d9, #a78bfa); margin: 6px 0 16px }
+.logo em { font-style: normal; color: #8b5cf6 }
+.app > section, .app > div { margin-bottom: 24px }
+.tile i { color: #6d28d9 } .tile i svg { font-size: 34px }
+.grid { margin: 12px 0 }
+.search { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 18px 0 }
+.promos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px }
+.tilt { transform-style: preserve-3d; border-radius: 24px; background: linear-gradient(140deg, #fff, #ede9fe); box-shadow: 0 22px 34px -22px #4c1d9599; padding: 20px; height: 100% }
+.tilt > * { display: block; transform: translateZ(36px) }
+.showcase { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; align-items: center; background: #fff; border-radius: 28px; padding: clamp(20px, 5vw, 48px) }
+.showcase h2 { font-size: clamp(1.8rem, 4vw, 2.8rem); margin-top: 0 }
+.showcase.dark { background: linear-gradient(120deg, #2e1065, #6d28d9); color: #fff }
+.phone { max-width: 230px; margin: auto; text-align: center; border: 10px solid #1e1038; border-radius: 36px; padding: 48px 12px; background: #fff }
+footer { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 24px; background: #1e1038; color: #ddd6fe; padding: 40px clamp(16px, 8vw, 96px) 100px }
+footer div { display: flex; flex-direction: column; gap: 8px } footer b { color: #fff } footer p { grid-column: 1 / -1; font-size: .85rem }

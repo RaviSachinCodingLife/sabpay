@@ -1,4 +1,4 @@
-# SabPay: Every payment, one app
+# PaySaathi: Every payment, one app
 *Sabka Paisa, Sabka App*
 
 Practice project. All money, recharges and bookings are simulated.

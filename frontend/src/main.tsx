@@ -14,15 +14,8 @@ const theme = createTheme({
   typography: { fontFamily: '"Plus Jakarta Sans", sans-serif', button: { textTransform: 'none', fontWeight: 600 } }, shape: { borderRadius: 14 },
 })
 
-const SERVICES: Record<string, [icon: string, label: string, target?: string]> = {
-  phone: ['📲', 'Send money', 'Mobile number or UPI ID'],
-  bank: ['🏦', 'Bank transfer', 'Account number and IFSC'],
-  recharge: ['⚡', 'Recharge', 'Mobile number'],
-  electricity: ['💡', 'Electricity', 'Consumer number'],
-  'credit-card': ['💳', 'Card bill', 'Card last 4 digits'],
-  flight: ['✈️', 'Flights'], train: ['🚆', 'Trains'], bus: ['🚌', 'Buses'],
-  add: ['➕', 'Add money'],
-}
+import { SERVICES } from './services'
+import { Home, Footer } from './home'
 type Props = { user: any; reload: () => Promise<void> }
 
 function useSend(reload: Props['reload']) {
@@ -41,9 +34,10 @@ function useSend(reload: Props['reload']) {
 }
 
 function Auth({ done }: { done: () => void }) {
+  const code = new URLSearchParams(location.search).get('ref') ?? ''
   const [signup, setSignup] = useState(true)
   const [error, setError] = useState('')
-  const [v, setV] = useState<Record<string, string>>({})
+  const [v, setV] = useState<Record<string, string>>({ ref: code })
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     try { const r = await api(signup ? '/api/register' : '/api/login', v); sessionStorage.setItem('token', r.token); done() }
@@ -52,14 +46,14 @@ function Auth({ done }: { done: () => void }) {
       if (x.message === 'Phone already registered') { setSignup(false); setError('This number has an account. Log in below.') }
     }
   }
-  const fields = ['phone:Mobile number', 'password:Password (8+ characters)', ...(signup ? ['name:Your name', 'pin:4-digit UPI PIN'] : [])]
+  const fields = ['phone:Mobile number', 'password:Password (8+ characters)', ...(signup ? ['name:Your name', 'pin:4-digit UPI PIN', 'ref:Referral code (optional)'] : [])]
   return <main className="auth">
     <section className="pitch"><Logo /><h1>Money that moves as fast as you do</h1>
       <p>Send by UPI ID, number or QR. The first 100 members get 50% cashback, up to ₹100 per payment.</p></section>
     <Stack component="form" spacing={2} onSubmit={submit} className="panel">
       <h2>{signup ? 'Create your account' : 'Welcome back'}</h2>
       {error && <Alert severity="error">{error}</Alert>}
-      {fields.map(f => { const [k, label] = f.split(':'); return <TextField key={k} label={label} required
+      {fields.map(f => { const [k, label] = f.split(':'); return <TextField key={k} label={label} required={k !== 'ref'} value={v[k] ?? ''}
         type={k === 'password' || k === 'pin' ? 'password' : 'text'} onChange={e => setV({ ...v, [k]: e.target.value })} /> })}
       <Button type="submit" variant="contained" size="large">{signup ? 'Create account' : 'Log in'}</Button>
       <Button onClick={() => { setSignup(!signup); setError('') }}>{signup ? 'I have an account' : 'Create a new account'}</Button>
@@ -67,21 +61,10 @@ function Auth({ done }: { done: () => void }) {
   </main>
 }
 
-const Home = ({ user }: Props) => <>
-  <div className="hero">
-    <div><h1>Hi {user.name}</h1><p>{user.early ? 'Your 50% early member cashback is active.' : 'Pay anyone in a few taps.'}</p>
-      <Button component={Link} to="/qr" variant="contained">Scan and pay</Button></div>
-    <WalletCard name={user.name} upi={user.upi} balance={user.balance} />
-  </div>
-  <div className="grid">{Object.entries(SERVICES).map(([k, [icon, label]]) =>
-    <Link className="tile" key={k} to={`/pay/${k}`}><i>{icon}</i>{label}</Link>)}</div>
-  <History user={user} limit={5} />
-</>
-
 function Pay({ user, reload }: Props) {
   const kind = useParams().kind!
   const [query] = useSearchParams()
-  const [v, setV] = useState<Record<string, string>>({ target: query.get('to') ?? '' })
+  const [v, setV] = useState<Record<string, string>>({ target: query.get('to') ?? '', item: query.get('item') ?? '', date: query.get('date') ?? '' })
   const { send, busy, alert } = useSend(reload)
   const service = SERVICES[kind], trips = user.catalog[kind]
   if (!service) return <Navigate to="/" />
@@ -92,7 +75,7 @@ function Pay({ user, reload }: Props) {
     kind === 'add' ? send('/api/add-money', { amount: v.amount }) : send('/api/pay', { ...v, amount: v.amount || null, kind })
   }
   return <Stack component="form" spacing={2} onSubmit={submit} className="panel narrow">
-    <h2>{service[0]} {service[1]}</h2>{alert}
+    <h2>{service[1]}</h2>{alert}
     {service[2] && input('target', service[2])}
     {trips ? <TextField select required label="Choose a trip" value={v.item ?? ''} onChange={e => setV({ ...v, item: e.target.value })}>
       {Object.entries<any>(trips).map(([id, t]) => <MenuItem key={id} value={id}>{t[0]}, ₹{t[1]}</MenuItem>)}</TextField> : input('amount', 'Amount')}
@@ -108,7 +91,7 @@ function Qr({ user }: Props) {
     const s = new Html5QrcodeScanner('reader', { fps: 8, qrbox: 220 }, false)
     s.render(text => {
       const to = text.startsWith('upi://') ? new URL(text).searchParams.get('pa') : null
-      to?.endsWith('@sabpay') ? go(`/pay/phone?to=${to}`) : setError('This is not a SabPay QR code')
+      to?.endsWith('@paysaathi') ? go(`/pay/phone?to=${to}`) : setError('This is not a PaySaathi QR code')
     }, () => {})
     return () => { s.clear().catch(() => {}) }
   }, [])
@@ -136,7 +119,7 @@ function Order({ reload }: Props) {
 }
 
 const Developers = ({ user }: Props) => <section className="panel">
-  <h2>Accept SabPay in your project</h2>
+  <h2>Accept PaySaathi in your project</h2>
   <p>Call this from your server. Keep the key secret.</p>
   <pre>{`POST http://localhost:8000/api/merchant/orders
 X-API-Key: ${user.api_key}
@@ -165,6 +148,7 @@ function App() {
       <Route path="/" element={<Home {...props} />} />
       <Route path="/pay/:kind" element={<Pay key={location.pathname} {...props} />} />
       <Route path="/qr" element={<Qr {...props} />} />
+      <Route path="/refer" element={<section className="panel narrow center"><h2>Refer and earn</h2><p>You and your friend each get ₹50 test money.</p><h1>{user.ref}</h1><Button variant="contained" onClick={() => navigator.clipboard.writeText(`${location.origin}/?ref=${user.ref}`)}>Copy invite link</Button></section>} />
       <Route path="/split" element={<SplitBill />} />
       <Route path="/insights" element={<Insights user={user} />} />
       <Route path="/history" element={<History user={user} />} />
@@ -172,6 +156,7 @@ function App() {
       <Route path="/order/:id" element={<Order {...props} />} />
       <Route path="*" element={<Navigate to="/" />} />
     </Routes></main>
+    <Footer />
   </>
 }
 
