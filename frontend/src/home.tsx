@@ -38,7 +38,8 @@ export function Home({ user }: { user: any }) {
     </div>
     <section className="panel"><h3>Money transfer</h3><Tiles keys={['phone', 'bank', 'add']} /></section>
     <Travel catalog={user.catalog} />
-    <section className="panel"><h3>Recharges and bill payments</h3><Tiles keys={['recharge', 'electricity', 'fastag', 'dth', 'broadband', 'credit-card', 'insurance', 'loan']} /></section>
+    <section className="panel"><h3>Recharges and bill payments</h3><Tiles keys={['recharge', 'electricity', 'fastag', 'dth', 'broadband', 'landline', 'gas', 'water', 'metro', 'credit-card', 'insurance', 'loan']} /></section>
+    <section className="panel"><h3>Book tickets and stays</h3><Tiles keys={['flight', 'train', 'bus', 'hotel', 'movie', 'event']} /></section>
     <div className="promos">{[['Track every rupee', 'See spending by category', '/insights'], ['Split the bill', 'Request money from friends', '/split'], ['Invite and earn', 'You both get ₹50 test money', '/refer']].map(([h, p, to]) =>
       <Tilt key={to}><Link to={to}><h3>{h}</h3><p>{p}</p></Link></Tilt>)}</div>
     <section className="showcase">
@@ -56,7 +57,7 @@ export function Home({ user }: { user: any }) {
 
 export const Footer = () => <footer>
   {[['Pay', ['Send money', '/pay/phone'], ['Scan QR', '/qr'], ['Split bill', '/split']],
-    ['Services', ['Recharge', '/pay/recharge'], ['Flights', '/pay/flight'], ['Buses', '/pay/bus']],
+    ['Services', ['Recharge', '/pay/recharge'], ['Flights', '/pay/flight'], ['Hotels', '/pay/hotel'], ['Movies', '/pay/movie']],
     ['Account', ['History', '/history'], ['Refer and earn', '/refer'], ['Developers', '/developers']]].map(([title, ...links]: any) =>
     <div key={title}><b>{title}</b>{links.map(([text, to]: string[]) => <Link key={to} to={to}>{text}</Link>)}</div>)}
   <p>© {new Date().getFullYear()} PaySaathi. Demo project: all money and bookings are simulated.</p>

@@ -37,7 +37,7 @@ def me(authorization: str = Header("")):
     try: uid = int(jwt.decode(authorization.removeprefix("Bearer "), SECRET, ["HS256"])["sub"])
     except Exception: fail(401, "Please log in again")
     return db.users.find_one({"_id": uid}) or fail(401, "Account not found")
-def log(uid, paise, title): db.txns.insert_one({"user": uid, "amount": paise, "title": title})
+def log(uid, paise, title): return db.txns.insert_one({"user": uid, "amount": paise, "title": title}).inserted_id
 
 PHONE = r"^[6-9]\d{9}$"
 class Signup(BaseModel):
@@ -51,12 +51,17 @@ class Pay(BaseModel):
     amount: Decimal | None = Field(None, gt=0, le=100000, decimal_places=2)
     target: str = Field("", max_length=40)
     item: str = ""
+    method: str = Field("wallet", pattern=r"^(wallet|upi|card)$")
+    passenger: str = Field("", max_length=40)
     date: str = Field("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
 class OrderIn(Amount): note: str = Field(max_length=100)
 class Pin(BaseModel): pin: str
 
 # Demo catalogue. Prices stay on the server so the browser cannot change them.
 CATALOG = {
+  "hotel": {"h1": ("Sea view room, Goa, 1 night", 3200), "h2": ("City hotel, Pune, 1 night", 1850), "h3": ("Heritage stay, Jaipur, 1 night", 2600)},
+  "movie": {"m1": ("Standard seat, evening show", 220), "m2": ("Recliner seat, evening show", 450)},
+  "event": {"e1": ("Live music night, Mumbai", 999), "e2": ("Tech conference pass, Bengaluru", 1499)},
   "flight": {"f1": ("Pune to Delhi", 4899), "f2": ("Mumbai to Goa", 2799), "f3": ("Delhi to Mumbai", 5199)},
   "train": {"t1": ("Pune to Mumbai, AC chair", 560), "t2": ("Delhi to Jaipur, 3AC", 745), "t3": ("Mumbai to Pune, Chair car", 540)},
   "bus": {"b1": ("Pune to Nashik", 450), "b2": ("Bengaluru to Mysuru", 320), "b3": ("Nashik to Pune", 450)},
@@ -95,7 +100,7 @@ def profile(u=Depends(me)):
     rows = db.txns.find({"user": u["_id"]}).sort("_id", -1).limit(200)
     return {"name": u["name"], "phone": u["phone"], "upi": u["phone"] + "@paysaathi", "balance": u["balance"] / 100, "early": u["early"],
             "api_key": u["api_key"], "ref": u["ref"], "catalog": CATALOG,
-            "txns": [{"id": str(t["_id"]), "amount": t["amount"] / 100, "title": t["title"]} for t in rows]}
+            "txns": [{"id": str(t["_id"]), "amount": t["amount"] / 100, "title": t["title"], "at": t["_id"].generation_time.isoformat()} for t in rows]}
 
 @app.post("/api/add-money")
 def add_money(d: Amount, u=Depends(me)):
@@ -103,7 +108,7 @@ def add_money(d: Amount, u=Depends(me)):
     db.users.update_one({"_id": u["_id"]}, {"$inc": {"balance": paise}})
     log(u["_id"], paise, "Added test money"); return {"ok": True}
 
-def move(u, pin, paise, title, payee=None):
+def move(u, pin, paise, title, payee=None, method="wallet"):
     if u.get("locked_until", 0) > time.time(): fail(429, "Too many wrong PINs. Try again in 5 minutes.")
     if not check(pin, u["pin"]):
         n = db.users.find_one_and_update({"_id": u["_id"]}, {"$inc": {"pin_fails": 1}}, return_document=ReturnDocument.AFTER)["pin_fails"]
@@ -111,9 +116,12 @@ def move(u, pin, paise, title, payee=None):
         fail(403, "Wrong UPI PIN")
     db.users.update_one({"_id": u["_id"]}, {"$set": {"pin_fails": 0}})
     # one atomic update: the balance can never go below zero
-    r = db.users.update_one({"_id": u["_id"], "balance": {"$gte": paise}}, {"$inc": {"balance": -paise}})
-    if not r.modified_count: fail(400, "Not enough balance. Add money first.")
-    log(u["_id"], -paise, title)
+    if method == "wallet":
+        r = db.users.update_one({"_id": u["_id"], "balance": {"$gte": paise}}, {"$inc": {"balance": -paise}})
+        if not r.modified_count: fail(400, "Not enough balance. Add money first.")
+    else:  # simulated UPI or test card: the wallet is not debited
+        title += " via test UPI" if method == "upi" else " via test card"
+    ref = log(u["_id"], -paise, title)
     if payee:
         db.users.update_one({"_id": payee}, {"$inc": {"balance": paise}})
         log(payee, paise, f"Received from {u['name']}")
@@ -121,7 +129,7 @@ def move(u, pin, paise, title, payee=None):
     if back:
         db.users.update_one({"_id": u["_id"]}, {"$inc": {"balance": back}})
         log(u["_id"], back, "Early bird cashback")
-    return back / 100
+    return {"cashback": back / 100, "ref": "PS" + str(ref).upper()}
 
 @app.post("/api/pay")
 def pay(d: Pay, u=Depends(me)):
@@ -133,12 +141,14 @@ def pay(d: Pay, u=Depends(me)):
         other = db.users.find_one({"phone": d.target.strip().lower().removesuffix("@paysaathi")}) or fail(404, "No PaySaathi user with this number or UPI ID")
         if other["_id"] == u["_id"]: fail(400, "You cannot pay yourself")
         payee, title = other["_id"], f"Paid {other['name']}"
-    elif d.kind in ("recharge", "bank", "electricity", "credit-card", "dth", "fastag", "broadband", "insurance", "loan"):
+    elif d.kind in ("recharge", "bank", "electricity", "credit-card", "dth", "fastag", "broadband", "insurance", "loan", "gas", "water", "metro", "landline"):
         if not d.target: fail(400, "Enter the number or account")
         title = f"{d.kind.title()} to {d.target}"
     else: fail(400, "Unknown payment type")
     if not amount: fail(400, "Enter an amount")
-    return {"cashback": move(u, d.pin, int(amount * 100), title, payee)}
+    if d.kind in ("phone", "bank") and d.method != "wallet": fail(400, "Transfers are paid from your wallet")
+    if d.passenger.strip(): title += f" ({d.passenger.strip()})"
+    return move(u, d.pin, int(amount * 100), title, payee, d.method)
 
 class Split(Amount):
     people: str = Field(max_length=300)  # numbers or UPI IDs, comma separated
@@ -186,4 +196,4 @@ def pay_order(oid: str, d: Pin, u=Depends(me)):
     try: back = move(u, d.pin, o["amount"], f"Paid order: {o['note']}", o["merchant"])
     except HTTPException:
         db.orders.update_one({"_id": oid}, {"$set": {"status": "PENDING"}}); raise
-    return {"cashback": back}
+    return back

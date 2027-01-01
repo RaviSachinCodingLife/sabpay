@@ -35,3 +35,10 @@ pre { background: #2e1065; color: #fff; padding: 16px; border-radius: 14px; over
 .phone { max-width: 230px; margin: auto; text-align: center; border: 10px solid #1e1038; border-radius: 36px; padding: 48px 12px; background: #fff }
 footer { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 24px; background: #1e1038; color: #ddd6fe; padding: 40px clamp(16px, 8vw, 96px) 100px }
 footer div { display: flex; flex-direction: column; gap: 8px } footer b { color: #fff } footer p { grid-column: 1 / -1; font-size: .85rem }
+.date { display: block; color: #6b6485 }
+@media print { header, footer, form > :not(.receipt), .receipt button { display: none !important } }
+.ticket { max-width: 420px; margin: auto; text-align: center; background: #fff; border-radius: 28px; border-top: 10px solid #6d28d9; padding: 28px; box-shadow: 0 30px 50px -30px #4c1d95; overflow-wrap: anywhere }
+.ticket hr { border: 0; border-top: 2px dashed #c4b5fd; margin: 20px 0 }
+.actions { display: flex; gap: 10px; justify-content: center } .booking { border-left: 8px solid #6d28d9 }
+@media print { .ticket .actions { display: none } }
+@media (max-width: 640px) { nav { overflow-x: auto; justify-content: flex-start } nav a { white-space: nowrap } }

@@ -1,4 +1,4 @@
-import { SendToMobile, AccountBalance, PhoneAndroid, Bolt, CreditCard, Flight, Train, DirectionsBus, AddCard, SatelliteAlt, Toll, Router, HealthAndSafety, RequestQuote } from '@mui/icons-material'
+import { SendToMobile, AccountBalance, PhoneAndroid, Bolt, CreditCard, Flight, Train, DirectionsBus, AddCard, SatelliteAlt, Toll, Router, HealthAndSafety, RequestQuote, Hotel, Movie, Event, LocalFireDepartment, WaterDrop, Subway, Phone } from '@mui/icons-material'
 import type { ReactNode } from 'react'
 
 export const SERVICES: Record<string, [icon: ReactNode, label: string, target?: string]> = {
@@ -13,5 +13,10 @@ export const SERVICES: Record<string, [icon: ReactNode, label: string, target?: 
   'credit-card': [<CreditCard />, 'Card bill', 'Card last 4 digits'],
   insurance: [<HealthAndSafety />, 'Insurance', 'Policy number'],
   loan: [<RequestQuote />, 'Loan EMI', 'Loan account number'],
+  gas: [<LocalFireDepartment />, 'Gas bill', 'Consumer number'],
+  water: [<WaterDrop />, 'Water bill', 'Consumer number'],
+  metro: [<Subway />, 'Metro card', 'Metro card number'],
+  landline: [<Phone />, 'Landline', 'Number with STD code'],
+  hotel: [<Hotel />, 'Hotels'], movie: [<Movie />, 'Movies'], event: [<Event />, 'Events'],
   flight: [<Flight />, 'Flights'], train: [<Train />, 'Trains'], bus: [<DirectionsBus />, 'Buses'],
 }

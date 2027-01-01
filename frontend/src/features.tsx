@@ -17,7 +17,7 @@ export function History({ user, limit }: { user: any; limit?: number }) {
     {!limit && <Stack direction="row" spacing={1}><TextField size="small" fullWidth label="Search" value={q} onChange={e => setQ(e.target.value)} />
       <Button variant="outlined" onClick={download}>Download CSV</Button></Stack>}
     {!rows.length && <p>No transactions found.</p>}
-    {rows.map((t: any) => <div className="row" key={t.id}><span>{t.title}</span>
+    {rows.map((t: any) => <div className="row" key={t.id}><span>{t.title}<small className="date">{new Date(t.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></span>
       <b className={t.amount > 0 ? 'in' : ''}>{t.amount > 0 ? '+' : '-'}₹{Math.abs(t.amount)}</b></div>)}
   </section>
 }

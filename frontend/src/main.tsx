@@ -1,7 +1,7 @@
 import { useEffect, useState, FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Routes, Route, NavLink, Link, Navigate, useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { ThemeProvider, createTheme, CssBaseline, Button, TextField, Alert, Stack, MenuItem } from '@mui/material'
+import { BrowserRouter, Routes, Route, NavLink, Link, Navigate, useParams, useNavigate } from 'react-router-dom'
+import { ThemeProvider, createTheme, CssBaseline, Button, TextField, Alert, Stack } from '@mui/material'
 import { QRCodeSVG } from 'qrcode.react'
 import { Html5QrcodeScanner } from 'html5-qrcode'
 import { Logo, WalletCard } from './ui'
@@ -14,7 +14,7 @@ const theme = createTheme({
   typography: { fontFamily: '"Plus Jakarta Sans", sans-serif', button: { textTransform: 'none', fontWeight: 600 } }, shape: { borderRadius: 14 },
 })
 
-import { SERVICES } from './services'
+import { Checkout, Bookings } from './checkout'
 import { Home, Footer } from './home'
 type Props = { user: any; reload: () => Promise<void> }
 
@@ -59,29 +59,6 @@ function Auth({ done }: { done: () => void }) {
       <Button onClick={() => { setSignup(!signup); setError('') }}>{signup ? 'I have an account' : 'Create a new account'}</Button>
     </Stack>
   </main>
-}
-
-function Pay({ user, reload }: Props) {
-  const kind = useParams().kind!
-  const [query] = useSearchParams()
-  const [v, setV] = useState<Record<string, string>>({ target: query.get('to') ?? '', item: query.get('item') ?? '', date: query.get('date') ?? '' })
-  const { send, busy, alert } = useSend(reload)
-  const service = SERVICES[kind], trips = user.catalog[kind]
-  if (!service) return <Navigate to="/" />
-  const input = (k: string, label: string) => <TextField label={label} value={v[k] ?? ''} required
-    type={k === 'pin' ? 'password' : 'text'} onChange={e => setV({ ...v, [k]: e.target.value })} />
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    kind === 'add' ? send('/api/add-money', { amount: v.amount }) : send('/api/pay', { ...v, amount: v.amount || null, kind })
-  }
-  return <Stack component="form" spacing={2} onSubmit={submit} className="panel narrow">
-    <h2>{service[1]}</h2>{alert}
-    {service[2] && input('target', service[2])}
-    {trips ? <TextField select required label="Choose a trip" value={v.item ?? ''} onChange={e => setV({ ...v, item: e.target.value })}>
-      {Object.entries<any>(trips).map(([id, t]) => <MenuItem key={id} value={id}>{t[0]}, ₹{t[1]}</MenuItem>)}</TextField> : input('amount', 'Amount')}
-    {kind !== 'add' && input('pin', 'UPI PIN')}
-    <Button type="submit" variant="contained" size="large" disabled={busy}>{kind === 'add' ? 'Add money' : 'Pay securely'}</Button>
-  </Stack>
 }
 
 function Qr({ user }: Props) {
@@ -142,13 +119,14 @@ function App() {
   const props = { user, reload }
   return <>
     <header><Link to="/"><Logo /></Link>
-      <nav><NavLink to="/">Home</NavLink><NavLink to="/qr">QR</NavLink><NavLink to="/split">Split</NavLink><NavLink to="/insights">Insights</NavLink><NavLink to="/history">History</NavLink><NavLink to="/developers">Developers</NavLink></nav>
+      <nav><NavLink to="/">Home</NavLink><NavLink to="/qr">QR</NavLink><NavLink to="/bookings">Bookings</NavLink><NavLink to="/split">Split</NavLink><NavLink to="/insights">Insights</NavLink><NavLink to="/history">History</NavLink><NavLink to="/developers">Developers</NavLink></nav>
       <Button onClick={logout}>Log out</Button></header>
     <main className="app"><Routes>
       <Route path="/" element={<Home {...props} />} />
-      <Route path="/pay/:kind" element={<Pay key={location.pathname} {...props} />} />
+      <Route path="/pay/:kind" element={<Checkout {...props} />} />
       <Route path="/qr" element={<Qr {...props} />} />
       <Route path="/refer" element={<section className="panel narrow center"><h2>Refer and earn</h2><p>You and your friend each get ₹50 test money.</p><h1>{user.ref}</h1><Button variant="contained" onClick={() => navigator.clipboard.writeText(`${location.origin}/?ref=${user.ref}`)}>Copy invite link</Button></section>} />
+      <Route path="/bookings" element={<Bookings user={user} />} />
       <Route path="/split" element={<SplitBill />} />
       <Route path="/insights" element={<Insights user={user} />} />
       <Route path="/history" element={<History user={user} />} />
